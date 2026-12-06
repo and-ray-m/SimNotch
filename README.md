@@ -13,6 +13,7 @@
   <a href="https://github.com/and-ray-m/SimNotch/releases/latest"><img src="https://img.shields.io/github/v/release/and-ray-m/SimNotch?color=ff4d8d&label=%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F" alt="Версия"></a>
   <img src="https://img.shields.io/badge/macOS-27.2%2B-blue?logo=apple" alt="macOS 27.2+">
   <img src="https://img.shields.io/badge/Apple%20Silicon-поддерживается-success" alt="Apple Silicon">
+  <img src="https://img.shields.io/badge/%D0%B1%D0%B5%D1%81%D0%BF%D0%BB%D0%B0%D1%82%D0%BD%D0%BE-111111" alt="Бесплатно">
 </p>
 
 <p align="center">
