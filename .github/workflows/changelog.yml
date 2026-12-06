@@ -1,0 +1,97 @@
+name: Обновить CHANGELOG
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Тег релиза для ручного прогона (например v4.1.3)'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Вставить заметки релиза в CHANGELOG.md
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const { execSync } = require('child_process');
+
+            // Общая логика сборки записи CHANGELOG из заметок релиза.
+            // Этот же код вставлен в .github/workflows/changelog.yml — не править в одном месте.
+
+            const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+              'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
+            function ruDate(iso) {
+              const d = new Date(iso);
+              return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+            }
+
+            // Чистим заметки релиза: в истории версий нужна суть, а не инструкции к переходу.
+            function clean(body) {
+              let b = (body || '').split(/^##\s*Как обновиться/m)[0];
+              const out = [];
+              for (const line of b.split('\n')) {
+                const s = line.trim();
+                if (s.startsWith('![') || s.startsWith('[!')) continue;        // картинки
+                if (s.includes('Full Changelog') || s.includes('/commits/v')) continue;  // авто-ссылки GitHub
+                out.push(line.replace(/^##\s/, '### '));                        // подразделы на уровень ниже версии
+              }
+              return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+            }
+
+            function buildEntry(tagName, publishedAt, body) {
+              const tag = tagName.replace(/^v/, '');
+              const text = clean(body);
+              if (!text) return null;   // после чистки осталась только авто-ссылка GitHub — запись не нужна
+              return `## ${tag} · ${ruDate(publishedAt)}\n\n${text}`;
+            }
+
+            // Вставка новой записи сразу под заголовком, перед самой свежей версией.
+            function insertEntry(content, entry, tagName) {
+              const tag = tagName.replace(/^v/, '');
+              if (content.includes(`## ${tag} ·`)) return null;               // уже записано, повтор не нужен
+
+              const lines = content.split('\n');
+              if (!lines[0] || !lines[0].startsWith('# ')) {
+                throw new Error(`CHANGELOG.md начинается не с заголовка: "${lines[0]}"`);
+              }
+              const idx = lines.findIndex((l, i) => i > 0 && l.startsWith('## '));
+              const before = idx === -1 ? lines : lines.slice(0, idx);
+              const after = idx === -1 ? [] : lines.slice(idx);
+              return [...before, entry, '', ...after].join('\n');
+            }
+
+            const inputTag = '${{ github.event.inputs.tag }}';
+            let release = context.payload.release;
+            if (!release && inputTag) {
+              release = (await github.rest.repos.getReleaseByTag({
+                owner: context.repo.owner, repo: context.repo.repo, tag: inputTag
+              })).data;
+            }
+            if (!release) { core.setFailed('Не нашёл релиз: при ручном запуске укажи тег'); return; }
+
+            const path = 'CHANGELOG.md';
+            const entry = buildEntry(release.tag_name, release.published_at, release.body);
+            if (!entry) { console.log('В заметках релиза нет содержательного текста, запись не добавляю'); return; }
+
+            const content = fs.readFileSync(path, 'utf8');
+            const next = insertEntry(content, entry, release.tag_name);
+            if (next === null) { console.log(`Версия ${release.tag_name} уже есть в CHANGELOG.md`); return; }
+            fs.writeFileSync(path, next);
+
+            execSync('git config user.name "github-actions[bot]"');
+            execSync('git config user.email "41898282+github-actions[bot]@users.noreply.github.com"');
+            execSync('git add CHANGELOG.md');
+            execSync(`git commit -m "CHANGELOG: ${release.tag_name.replace(/^v/, '')}"`);
+            execSync('git push');
+            console.log(`Добавлена запись ${release.tag_name}`);
